@@ -1,6 +1,16 @@
 import jwt from 'jsonwebtoken';
 import Admin from '../models/Admin.js';
 
+export function normalizeRole(role) {
+  return role === 'admin' ? 'super_admin' : role;
+}
+
+export function getEffectiveStatus(admin) {
+  if (!admin) return 'pending';
+  if (admin.status) return admin.status;
+  return admin.role === 'admin' ? 'approved' : 'pending';
+}
+
 export async function protectAdmin(req, res, next) {
   try {
     const authHeader = req.headers.authorization || '';
@@ -24,6 +34,18 @@ export async function protectAdmin(req, res, next) {
       return res.status(401).json({ message: 'Admin account no longer exists.' });
     }
 
+    const status = getEffectiveStatus(admin);
+    if (status !== 'approved') {
+      return res.status(403).json({
+        message:
+          status === 'rejected'
+            ? 'Your admin access has been rejected or revoked.'
+            : 'Your account is pending approval by a Super Admin.',
+      });
+    }
+
+    admin.role = normalizeRole(admin.role);
+    admin.status = status;
     req.admin = admin;
     return next();
   } catch (err) {
@@ -32,4 +54,13 @@ export async function protectAdmin(req, res, next) {
     }
     return res.status(401).json({ message: 'Invalid authentication token.' });
   }
+}
+
+export function requireSuperAdmin(req, res, next) {
+  if (!req.admin || normalizeRole(req.admin.role) !== 'super_admin') {
+    return res.status(403).json({
+      message: 'Super Admin privileges are required to perform this action.',
+    });
+  }
+  return next();
 }
