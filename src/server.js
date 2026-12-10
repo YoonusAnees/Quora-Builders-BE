@@ -34,6 +34,7 @@ const defaultOrigins = [
   'http://127.0.0.1:5173',
   'http://localhost:4173',
   'http://127.0.0.1:4173',
+  'http://172.20.10.3:9000'
 ];
 const envOrigins = (process.env.CLIENT_URL || '')
   .split(',')
