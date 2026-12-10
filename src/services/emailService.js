@@ -27,6 +27,20 @@ function getRetryDelayMs(attempt) {
   return attempt * 1200 + jitter;
 }
 
+function getAdminLoginUrl() {
+  const raw = (process.env.ADMIN_LOGIN_URL || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+  return '';
+}
+
 export function isBrevoHttpConfigured() {
   return Boolean(
     (process.env.BREVO_API_KEY || '').trim() &&
@@ -321,10 +335,23 @@ export async function sendPendingApprovalNoticeToSuperAdmins({ superAdmins, subA
 
   const safeSubName = escapeHtml(subAdmin.name);
   const safeSubEmail = escapeHtml(subAdmin.email);
+  const loginUrl = getAdminLoginUrl();
+  const safeLoginUrl = escapeHtml(loginUrl);
   const subject = `New Sub-Admin Pending Approval: ${subAdmin.name}`;
 
   for (const superAdmin of superAdmins) {
     const safeSuperName = escapeHtml(superAdmin.name || 'Super Admin');
+    const actionBlock = loginUrl
+      ? `
+        <div style="margin:20px 0;">
+          <a href="${safeLoginUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#0a192f;color:#f59e0b;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px;font-size:14px;">
+            Open Admin Portal
+          </a>
+        </div>
+        <p style="font-size:12px;color:#64748b;word-break:break-all;">Or open directly: <a href="${safeLoginUrl}" style="color:#0a192f;">${safeLoginUrl}</a></p>
+      `
+      : '';
+
     const htmlContent = wrapEmailLayout({
       title: 'Sub-Admin Approval Required',
       greeting: `Hello <strong>${safeSuperName}</strong>,`,
@@ -336,11 +363,12 @@ export async function sendPendingApprovalNoticeToSuperAdmins({ superAdmins, subA
           <li><strong>Requested Role:</strong> Sub-Admin</li>
         </ul>
         <p>Sign in to the Quora Builders admin portal to approve or reject this request.</p>
+        ${actionBlock}
       `,
       footerNote: 'Quora Builders Admin Management',
     });
 
-    const textContent = `Hello ${superAdmin.name || 'Super Admin'},\n\nA new Sub-Admin (${subAdmin.name} - ${subAdmin.email}) verified their email and is awaiting your approval in the Quora Builders admin portal.`;
+    const textContent = `Hello ${superAdmin.name || 'Super Admin'},\n\nA new Sub-Admin (${subAdmin.name} - ${subAdmin.email}) verified their email and is awaiting your approval in the Quora Builders admin portal.${loginUrl ? `\n\nSign in here: ${loginUrl}` : ''}`;
 
     try {
       await sendBrevoEmail({
@@ -365,18 +393,33 @@ export async function sendAccountStatusEmail({ to, name, approved, reason }) {
   }
 
   const safeName = escapeHtml(name || 'Admin');
+  const loginUrl = getAdminLoginUrl();
+  const safeLoginUrl = escapeHtml(loginUrl);
   const subject = approved
     ? 'Account Approved - Quora Builders Admin'
     : 'Registration Update - Quora Builders Admin';
 
+  const loginCtaHtml =
+    approved && loginUrl
+      ? `
+        <div style="margin:22px 0;">
+          <a href="${safeLoginUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#0a192f;color:#f59e0b;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:8px;font-size:14px;">
+            Sign In to Admin Dashboard
+          </a>
+        </div>
+        <p style="font-size:12px;color:#64748b;word-break:break-all;">Direct login link: <a href="${safeLoginUrl}" style="color:#0a192f;">${safeLoginUrl}</a></p>
+      `
+      : '';
+
   const bodyHtml = approved
     ? `<p>Your Quora Builders Sub-Admin account has been <strong style="color:#059669;">approved</strong> by a Super Admin.</p>
-       <p>You can now sign in to the admin dashboard to manage projects and blog articles.</p>`
+       <p>You can now sign in to the admin dashboard to manage projects and blog articles.</p>
+       ${loginCtaHtml}`
     : `<p>Your Quora Builders Sub-Admin registration was <strong style="color:#dc2626;">not approved</strong> by a Super Admin.</p>
        ${reason ? `<p><strong>Reason:</strong> ${escapeHtml(reason)}</p>` : ''}`;
 
   const textContent = approved
-    ? `Hello ${name || 'Admin'},\n\nYour Quora Builders Sub-Admin account has been approved by a Super Admin. You can now sign in.`
+    ? `Hello ${name || 'Admin'},\n\nYour Quora Builders Sub-Admin account has been approved by a Super Admin. You can now sign in.${loginUrl ? `\n\nSign in here: ${loginUrl}` : ''}`
     : `Hello ${name || 'Admin'},\n\nYour Quora Builders Sub-Admin registration was not approved.${reason ? ` Reason: ${reason}` : ''}`;
 
   const htmlContent = wrapEmailLayout({
