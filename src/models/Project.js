@@ -54,6 +54,11 @@ const projectSchema = new mongoose.Schema(
       type: String,
       enum: ['Completed', 'Ongoing'],
       default: 'Completed',
+    },
+    status: {
+      type: String,
+      enum: ['Completed', 'Ongoing'],
+      default: 'Completed',
       trim: true,
     },
     area: { type: String, default: '', trim: true },
